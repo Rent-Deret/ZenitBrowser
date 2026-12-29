@@ -1,0 +1,12 @@
+[package]
+name = "zenit-app-linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Linux desktop shell prototype for ZenitBrowser (GTK4 + system WebKitGTK)."
+
+[dependencies]
+tokio.workspace = true
+zenit-core.workspace = true
+zenit-runtime-detector.workspace = true
+zenit-vendor-webkitgtk.workspace = true

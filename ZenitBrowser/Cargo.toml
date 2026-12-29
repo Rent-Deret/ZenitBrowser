@@ -1,0 +1,50 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/zenit-vendor-api",
+    "crates/zenit-runtime-detector",
+    "crates/zenit-security",
+    "crates/zenit-storage",
+    "crates/zenit-download",
+    "crates/zenit-core",
+    "vendors/webkitgtk",
+    "vendors/android-webview",
+    "vendors/webview2",
+    "vendors/wkwebview",
+    "vendors/gecko",
+    "apps/linux",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/zenitbrowser/zenitbrowser"
+rust-version = "1.80"
+
+[workspace.dependencies]
+# Core serialization and async primitives
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tokio = { version = "1.42", features = ["rt-multi-thread", "sync", "time", "macros"] }
+url = "2.5"
+uuid = { version = "1.11", features = ["v4", "serde"] }
+tracing = "0.1"
+async-trait = "0.1"
+
+# Storage (metadata only — independent of rendering provider)
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# Internal workspace crates
+zenit-vendor-api = { path = "crates/zenit-vendor-api" }
+zenit-runtime-detector = { path = "crates/zenit-runtime-detector" }
+zenit-security = { path = "crates/zenit-security" }
+zenit-storage = { path = "crates/zenit-storage" }
+zenit-download = { path = "crates/zenit-download" }
+zenit-core = { path = "crates/zenit-core" }
+zenit-vendor-webkitgtk = { path = "vendors/webkitgtk" }
+
+# Policy note:
+# NEVER add Chromium, Blink, Gecko, or bundled WebKit crates to this workspace.
+# All rendering runtimes must be dynamically bound from the host OS.

@@ -1,0 +1,6 @@
+{
+  "name": "ZenitBrowser",
+  "description": "Lightweight, modular, cross-platform browser shell and Vendor Abstraction Layer framework that uses host OS rendering runtimes instead of bundling a browser engine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

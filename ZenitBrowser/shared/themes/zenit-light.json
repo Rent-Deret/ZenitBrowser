@@ -1,0 +1,12 @@
+{
+  "name": "Zenit Light",
+  "version": "1.0.0",
+  "colors": {
+    "canvas": "#F6F7F9",
+    "surface": "#FFFFFF",
+    "border": "#E2E6EC",
+    "textPrimary": "#111827",
+    "textSecondary": "#525B6B",
+    "accent": "#1D4ED8"
+  }
+}

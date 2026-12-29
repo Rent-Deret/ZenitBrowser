@@ -1,0 +1,17 @@
+[package]
+name = "zenit-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Platform-independent browser core coordinating tabs, sessions, navigation, settings, and vendor adapters."
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+url.workspace = true
+uuid.workspace = true
+zenit-vendor-api.workspace = true
+zenit-runtime-detector.workspace = true
+zenit-security.workspace = true
+zenit-storage.workspace = true
+zenit-download.workspace = true

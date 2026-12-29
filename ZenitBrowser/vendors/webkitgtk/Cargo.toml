@@ -1,0 +1,22 @@
+[package]
+name = "zenit-vendor-webkitgtk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Linux system WebKitGTK rendering adapter for ZenitBrowser (no bundled engine)."
+
+[dependencies]
+async-trait.workspace = true
+url.workspace = true
+zenit-vendor-api.workspace = true
+zenit-runtime-detector.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Dynamically links against host system libwebkitgtk-6.0 / libgtk-4 only.
+# Enable the `native-gtk` feature when GTK4 + WebKitGTK development headers are installed.
+gtk4 = { version = "0.9", optional = true }
+webkit6 = { version = "0.4", optional = true }
+
+[features]
+default = []
+native-gtk = ["dep:gtk4", "dep:webkit6"]

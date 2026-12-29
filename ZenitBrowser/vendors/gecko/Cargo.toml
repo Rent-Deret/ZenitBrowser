@@ -1,0 +1,9 @@
+[package]
+name = "zenit-vendor-gecko"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Future extensibility specification for GeckoView / Gecko embedding. Not yet implemented."
+
+[dependencies]
+zenit-vendor-api.workspace = true

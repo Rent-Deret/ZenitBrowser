@@ -1,0 +1,9 @@
+[package]
+name = "zenit-vendor-webview2"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Phase 4 scaffold for Windows Microsoft Edge WebView2. Not yet implemented."
+
+[dependencies]
+zenit-vendor-api.workspace = true

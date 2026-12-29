@@ -1,0 +1,9 @@
+[package]
+name = "zenit-vendor-android-webview"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Phase 3 scaffold for Android System WebView (Kotlin + JNI). Not yet implemented."
+
+[dependencies]
+zenit-vendor-api.workspace = true

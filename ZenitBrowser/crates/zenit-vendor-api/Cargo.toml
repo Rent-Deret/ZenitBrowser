@@ -1,0 +1,13 @@
+[package]
+name = "zenit-vendor-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Versioned Vendor Abstraction Layer (VAL) for ZenitBrowser native rendering providers."
+
+[dependencies]
+async-trait.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+url.workspace = true
+uuid.workspace = true

@@ -1,0 +1,184 @@
+export type SearchEngineId = 'duckduckgo' | 'startpage' | 'brave' | 'ecosia';
+
+export type VendorId =
+  | 'webkitgtk'
+  | 'android-webview'
+  | 'webview2'
+  | 'wkwebview-macos'
+  | 'wkwebview-ios'
+  | 'geckoview';
+
+export type PermissionDecision = 'allow' | 'deny' | 'prompt';
+
+export type PermissionKey =
+  | 'camera'
+  | 'microphone'
+  | 'geolocation'
+  | 'notifications'
+  | 'javascript'
+  | 'cookies';
+
+export type AppSection =
+  | 'browser'
+  | 'runtime'
+  | 'architecture'
+  | 'repository'
+  | 'security';
+
+export interface SecurityPolicy {
+  httpsFirst: boolean;
+  blockTrackers: boolean;
+  blockAds: boolean;
+  blockThirdPartyCookies: boolean;
+  enforceSandbox: boolean;
+  warnExecutableDownloads: boolean;
+}
+
+export interface Userscript {
+  id: string;
+  name: string;
+  matchPattern: string;
+  code: string;
+  enabled: boolean;
+}
+
+export interface BrowserSettings {
+  homepage: string;
+  searchEngine: SearchEngineId;
+  darkMode: boolean;
+  mobileUserAgent: boolean;
+  customUserAgent: string;
+  javascriptEnabled: boolean;
+  customCss: string;
+  security: SecurityPolicy;
+  userscripts: Userscript[];
+}
+
+export interface TabRecord {
+  id: string;
+  title: string;
+  url: string;
+  historyStack: string[];
+  historyIndex: number;
+  privateMode: boolean;
+  upgradedFromHttp: boolean;
+  blockedCount: number;
+  certificateError: string | null;
+  createdAt: number;
+}
+
+export interface BookmarkItem {
+  id: string;
+  title: string;
+  url: string;
+  folder: string;
+  createdAt: number;
+}
+
+export interface HistoryEntry {
+  id: string;
+  title: string;
+  url: string;
+  visitedAt: number;
+}
+
+export type DownloadStatus =
+  | 'queued'
+  | 'downloading'
+  | 'paused'
+  | 'completed'
+  | 'cancelled'
+  | 'quarantined';
+
+export interface DownloadEntry {
+  id: string;
+  filename: string;
+  url: string;
+  totalBytes: number;
+  receivedBytes: number;
+  status: DownloadStatus;
+  riskFlagged: boolean;
+  createdAt: number;
+}
+
+export interface SitePermissionRow {
+  origin: string;
+  camera: PermissionDecision;
+  microphone: PermissionDecision;
+  geolocation: PermissionDecision;
+  notifications: PermissionDecision;
+  javascript: PermissionDecision;
+  cookies: PermissionDecision;
+}
+
+export interface VendorCapabilities {
+  hardwareSandboxing: boolean;
+  privateEphemeralContexts: boolean;
+  customUserAgent: boolean;
+  javascriptExecution: boolean;
+  javascriptDisableToggle: boolean;
+  contentBlockerRules: boolean;
+  customCssInjection: boolean;
+  userscriptInjection: boolean;
+  cookieManagement: boolean;
+  cacheClearing: boolean;
+  certificateErrorIntercept: boolean;
+  permissionPromptsApi: boolean;
+  nativeDownloadIntercept: boolean;
+  processIsolation: boolean;
+  waylandSupport: boolean;
+  x11Support: boolean;
+}
+
+export interface DetectedRuntime {
+  vendor: VendorId;
+  displayName: string;
+  available: boolean;
+  version: string | null;
+  minimumVersion: string;
+  apiCompatible: boolean;
+  capabilities: VendorCapabilities;
+  missingDependencies: string[];
+  installInstructions: string;
+}
+
+export interface DetectionReport {
+  hostOs: string;
+  arch: string;
+  valApiVersion: string;
+  selectedVendor: VendorId | null;
+  selectionReason: string;
+  candidates: DetectedRuntime[];
+}
+
+export interface HostProbeResponse {
+  probedAt: string;
+  osPlatform: string;
+  osType: string;
+  osRelease: string;
+  arch: string;
+  hostname: string;
+  display: {
+    wayland: boolean;
+    x11: boolean;
+  };
+  runtimes: {
+    webkitgtkPath: string | null;
+    gtk4Path: string | null;
+  };
+  toolchains: {
+    rustc: { present: boolean; path: string | null };
+    cargo: { present: boolean; path: string | null };
+    pkgConfig: { present: boolean; path: string | null };
+    sqlite3: { present: boolean; path: string | null };
+    node: { present: boolean; path: string | null };
+  };
+}
+
+export interface RepoNode {
+  name: string;
+  path: string;
+  type: 'dir' | 'file';
+  size?: number;
+  children?: RepoNode[];
+}

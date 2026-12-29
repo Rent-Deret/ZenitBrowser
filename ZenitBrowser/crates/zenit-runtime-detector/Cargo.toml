@@ -1,0 +1,11 @@
+[package]
+name = "zenit-runtime-detector"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Capability-based host OS and native rendering runtime detector for ZenitBrowser."
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+zenit-vendor-api.workspace = true
