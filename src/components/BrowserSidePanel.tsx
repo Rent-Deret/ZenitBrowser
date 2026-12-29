@@ -16,17 +16,24 @@ import type {
   DownloadEntry,
   HistoryEntry,
   SearchEngineId,
+  SitePermissionRow,
+  TabRecord,
 } from '../types';
 import {
   SEARCH_ENGINES,
   exportBookmarksToNetscapeHtml,
+  getConfiguredUserAgent,
+  getRealBrowserUserAgent,
   parseBookmarksImport,
 } from '../utils/browserEngine';
 
-export type SidePanelTab = 'bookmarks' | 'history' | 'downloads' | 'settings';
+export type SidePanelTab = 'bookmarks' | 'history' | 'downloads' | 'security' | 'settings';
 
 interface BrowserSidePanelProps {
   activePanel: SidePanelTab;
+  width: number;
+  activeTab: TabRecord;
+  sitePermissions: SitePermissionRow[];
   onClose: () => void;
   bookmarks: BookmarkItem[];
   onAddBookmark: (title: string, url: string, folder: string) => void;
@@ -48,6 +55,9 @@ interface BrowserSidePanelProps {
 
 export function BrowserSidePanel({
   activePanel,
+  width,
+  activeTab,
+  sitePermissions,
   onClose,
   bookmarks,
   onAddBookmark,
@@ -113,7 +123,7 @@ export function BrowserSidePanel({
         onImportBookmarks(parsed);
       }
     } catch {
-      // Ignore malformed import file silently
+      // Ignore malformed import file
     }
   };
 
@@ -121,13 +131,28 @@ export function BrowserSidePanel({
     bookmarks: 'Bookmarks',
     history: 'Browsing History',
     downloads: 'Downloads',
+    security: 'Runtime Security Report',
     settings: 'Browser Settings',
   };
+
+  let origin = '';
+  try {
+    origin = new URL(activeTab.url).origin;
+  } catch {
+    origin = activeTab.url;
+  }
+  const matchedPerm = sitePermissions.find((r) => r.origin === origin);
+  const actualUa = getRealBrowserUserAgent();
+  const configuredNativeUa = getConfiguredUserAgent(settings);
+  const isHttps = activeTab.url.startsWith('https://');
+  const hostSecureContext =
+    typeof window !== 'undefined' ? window.isSecureContext : false;
 
   return (
     <aside
       aria-label={titleMap[activePanel]}
-      className="w-full sm:w-[360px] shrink-0 h-full border-l border-[#E2E6EC] dark:border-[#222938] bg-white dark:bg-[#111621] flex flex-col overflow-hidden"
+      style={{ width: `${width}px` }}
+      className="fixed inset-y-0 right-0 z-40 md:static md:z-auto max-w-[100vw] shrink-0 h-full border-l border-[#E2E6EC] dark:border-[#222938] bg-white dark:bg-[#111621] flex flex-col overflow-hidden"
     >
       <div className="flex items-center justify-between px-4 py-3 border-b border-[#E2E6EC] dark:border-[#222938]">
         <h2 className="text-[14px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
@@ -148,6 +173,97 @@ export function BrowserSidePanel({
           <p className="text-[12px] text-[#1D4ED8] dark:text-[#60A5FA] bg-[#EFF4FF] dark:bg-[#172542] px-3 py-2 rounded-md">
             {notice}
           </p>
+        )}
+
+        {activePanel === 'security' && (
+          <div className="space-y-4 text-[12px]">
+            <p className="text-[#525B6B] dark:text-[#94A3B8] leading-relaxed">
+              Reports only verified runtime state. Metrics requiring a native WebView process are marked unverified in web mode.
+            </p>
+
+            <dl className="divide-y divide-[#E2E6EC] dark:divide-[#222938]">
+              <div className="py-2.5 space-y-0.5">
+                <dt className="text-[#525B6B] dark:text-[#94A3B8]">Target URL Scheme</dt>
+                <dd className={`font-medium ${isHttps ? 'text-[#16A34A] dark:text-[#4ADE80]' : 'text-[#D97706] dark:text-[#FBBF24]'}`}>
+                  {isHttps ? 'HTTPS' : activeTab.url.startsWith('http://') ? 'HTTP (unencrypted)' : 'Internal / Non-HTTP'}
+                </dd>
+              </div>
+              <div className="py-2.5 space-y-0.5">
+                <dt className="text-[#525B6B] dark:text-[#94A3B8]">Host HTTP Status (server probe)</dt>
+                <dd className="font-mono tabular-nums text-[#111827] dark:text-[#F1F5F9]">
+                  {activeTab.lastHttpStatus ?? 'Not probed / unreachable'}
+                </dd>
+              </div>
+              <div className="py-2.5 space-y-0.5">
+                <dt className="text-[#525B6B] dark:text-[#94A3B8]">Blocked Network Requests</dt>
+                <dd className="font-mono tabular-nums text-[#111827] dark:text-[#F1F5F9]">
+                  {activeTab.blockedRequestsVerified !== null
+                    ? `${activeTab.blockedRequestsVerified} verified`
+                    : 'Unverified (browser iframe cannot intercept subresources)'}
+                </dd>
+              </div>
+              <div className="py-2.5 space-y-0.5">
+                <dt className="text-[#525B6B] dark:text-[#94A3B8]">JavaScript Execution Policy</dt>
+                <dd className="text-[#111827] dark:text-[#F1F5F9]">
+                  {settings.javascriptEnabled
+                    ? 'iframe sandbox allow-scripts enabled'
+                    : 'iframe sandbox omits allow-scripts (JS restricted)'}
+                </dd>
+              </div>
+              <div className="py-2.5 space-y-0.5">
+                <dt className="text-[#525B6B] dark:text-[#94A3B8]">Native OS Sandbox Capability</dt>
+                <dd className="text-[#D97706] dark:text-[#FBBF24]">
+                  Unverified — running in web container (use GTK4/WebKitGTK or Android APK for OS process sandbox)
+                </dd>
+              </div>
+              <div className="py-2.5 space-y-0.5">
+                <dt className="text-[#525B6B] dark:text-[#94A3B8]">Cookie Policy</dt>
+                <dd className="text-[#111827] dark:text-[#F1F5F9]">
+                  {settings.security.blockThirdPartyCookies
+                    ? 'Policy set: block 3rd-party (enforced in native adapters)'
+                    : 'Standard'}
+                </dd>
+              </div>
+              <div className="py-2.5 space-y-0.5">
+                <dt className="text-[#525B6B] dark:text-[#94A3B8]">X-Frame-Options Header</dt>
+                <dd className="font-mono text-[11px] text-[#111827] dark:text-[#F1F5F9]">
+                  {activeTab.xFrameOptions ?? (activeTab.lastHttpStatus !== null ? 'None returned' : 'Not probed')}
+                </dd>
+              </div>
+              <div className="py-2.5 space-y-0.5">
+                <dt className="text-[#525B6B] dark:text-[#94A3B8]">CSP frame-ancestors</dt>
+                <dd className="font-mono text-[11px] text-[#111827] dark:text-[#F1F5F9] break-all">
+                  {activeTab.cspFrameAncestors ?? (activeTab.lastHttpStatus !== null ? 'None returned' : 'Not probed')}
+                </dd>
+              </div>
+              <div className="py-2.5 space-y-0.5">
+                <dt className="text-[#525B6B] dark:text-[#94A3B8]">Host Window isSecureContext</dt>
+                <dd className="font-mono text-[#111827] dark:text-[#F1F5F9]">
+                  {String(hostSecureContext)}
+                </dd>
+              </div>
+              <div className="py-2.5 space-y-1">
+                <dt className="text-[#525B6B] dark:text-[#94A3B8]">Actual Runtime User-Agent</dt>
+                <dd className="font-mono text-[11px] text-[#111827] dark:text-[#F1F5F9] bg-[#F6F7F9] dark:bg-[#0B0E14] p-2 rounded break-all">
+                  {actualUa}
+                </dd>
+              </div>
+              <div className="py-2.5 space-y-1">
+                <dt className="text-[#525B6B] dark:text-[#94A3B8]">Configured Native Target UA</dt>
+                <dd className="font-mono text-[11px] text-[#525B6B] dark:text-[#94A3B8] bg-[#F6F7F9] dark:bg-[#0B0E14] p-2 rounded break-all">
+                  {configuredNativeUa}
+                </dd>
+              </div>
+              <div className="py-2.5 space-y-0.5">
+                <dt className="text-[#525B6B] dark:text-[#94A3B8]">Site Permissions ({origin})</dt>
+                <dd className="font-mono text-[11px] text-[#111827] dark:text-[#F1F5F9]">
+                  {matchedPerm
+                    ? `cam:${matchedPerm.camera} · mic:${matchedPerm.microphone} · geo:${matchedPerm.geolocation} · js:${matchedPerm.javascript}`
+                    : 'Default policy (prompt / inherit)'}
+                </dd>
+              </div>
+            </dl>
+          </div>
         )}
 
         {activePanel === 'bookmarks' && (
@@ -171,7 +287,7 @@ export function BrowserSidePanel({
                 onChange={(e) => setBmTitle(e.target.value)}
                 placeholder="Title"
                 aria-label="Bookmark title"
-                className="w-full px-3 py-1.5 text-[13px] rounded-md border border-[#E2E6EC] dark:border-[#2A3346] bg-[#F9FAFB] dark:bg-[#0B0E14] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                className="w-full px-3 py-1.5 text-[13px] rounded-md border border-[#E2E6EC] dark:border-[#2A3346] bg-[#F9FAFB] dark:bg-[#0B0E14] text-[#111827] dark:text-[#F1F5F9]"
               />
               <div className="flex gap-2">
                 <input
@@ -181,7 +297,7 @@ export function BrowserSidePanel({
                   placeholder="https://example.org"
                   aria-label="Bookmark URL"
                   required
-                  className="flex-1 min-w-0 px-3 py-1.5 text-[13px] rounded-md border border-[#E2E6EC] dark:border-[#2A3346] bg-[#F9FAFB] dark:bg-[#0B0E14] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                  className="flex-1 min-w-0 px-3 py-1.5 text-[13px] rounded-md border border-[#E2E6EC] dark:border-[#2A3346] bg-[#F9FAFB] dark:bg-[#0B0E14] text-[#111827] dark:text-[#F1F5F9]"
                 />
                 <input
                   type="text"
@@ -189,12 +305,12 @@ export function BrowserSidePanel({
                   onChange={(e) => setBmFolder(e.target.value)}
                   placeholder="Folder"
                   aria-label="Bookmark folder"
-                  className="w-24 px-2.5 py-1.5 text-[13px] rounded-md border border-[#E2E6EC] dark:border-[#2A3346] bg-[#F9FAFB] dark:bg-[#0B0E14] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
+                  className="w-24 px-2.5 py-1.5 text-[13px] rounded-md border border-[#E2E6EC] dark:border-[#2A3346] bg-[#F9FAFB] dark:bg-[#0B0E14] text-[#111827] dark:text-[#F1F5F9]"
                 />
               </div>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-md bg-[#1D4ED8] text-white hover:bg-[#1E40AF] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-md bg-[#1D4ED8] text-white hover:bg-[#1E40AF] whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Save bookmark
@@ -214,7 +330,7 @@ export function BrowserSidePanel({
                 type="button"
                 onClick={() => handleExportBookmarks('json')}
                 aria-label="Export bookmarks JSON"
-                className="px-2.5 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#1B2230] whitespace-nowrap"
+                className="px-2.5 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#111827] dark:text-[#F1F5F9]"
               >
                 JSON
               </button>
@@ -222,7 +338,7 @@ export function BrowserSidePanel({
                 type="button"
                 onClick={() => handleExportBookmarks('html')}
                 aria-label="Export bookmarks HTML"
-                className="px-2.5 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#1B2230] whitespace-nowrap"
+                className="px-2.5 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#111827] dark:text-[#F1F5F9]"
               >
                 HTML
               </button>
@@ -230,7 +346,7 @@ export function BrowserSidePanel({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 aria-label="Import bookmarks file"
-                className="p-1.5 rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#525B6B] dark:text-[#94A3B8] hover:bg-[#F3F4F6] dark:hover:bg-[#1B2230]"
+                className="p-1.5 rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#525B6B] dark:text-[#94A3B8]"
               >
                 <Upload className="w-3.5 h-3.5" />
               </button>
@@ -295,13 +411,13 @@ export function BrowserSidePanel({
               <button
                 type="button"
                 onClick={onClearHistory}
-                className="px-2.5 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#DC2626] hover:bg-[#FEF2F2] dark:hover:bg-[#2A1517] whitespace-nowrap"
+                className="px-2.5 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#DC2626] whitespace-nowrap"
               >
                 Clear all
               </button>
             </div>
             <p className="text-[12px] text-[#525B6B] dark:text-[#94A3B8]">
-              Private browsing sessions run ephemerally and are never recorded in history.
+              Private tabs are excluded from persistent history.
             </p>
             {filteredHistory.length === 0 ? (
               <p className="text-[13px] text-[#525B6B] dark:text-[#94A3B8] py-4">
@@ -317,7 +433,7 @@ export function BrowserSidePanel({
                       className="w-full text-left group"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13px] font-medium text-[#111827] dark:text-[#F1F5F9] group-hover:text-[#1D4ED8] dark:group-hover:text-[#60A5FA] truncate">
+                        <span className="text-[13px] font-medium text-[#111827] dark:text-[#F1F5F9] group-hover:text-[#1D4ED8] truncate">
                           {item.title}
                         </span>
                         <ExternalLink className="w-3 h-3 shrink-0 text-[#9CA3AF]" />
@@ -345,7 +461,7 @@ export function BrowserSidePanel({
                     2_450_000,
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#1B2230] whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#111827] dark:text-[#F1F5F9] whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 Queue PDF spec
@@ -359,7 +475,7 @@ export function BrowserSidePanel({
                     48_200_000,
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#D97706] hover:bg-[#FFFBEB] dark:hover:bg-[#2A2010] whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#D97706] whitespace-nowrap"
               >
                 <AlertTriangle className="w-3.5 h-3.5" />
                 Test executable warning
@@ -397,15 +513,12 @@ export function BrowserSidePanel({
 
                       {dl.riskFlagged && (
                         <p className="text-[11px] text-[#D97706] dark:text-[#FBBF24]">
-                          Executable file extension flagged by zenit-security. Verify source before opening.
+                          Executable file extension flagged by download validator.
                         </p>
                       )}
 
                       <div className="h-1.5 w-full rounded bg-[#E5E7EB] dark:bg-[#1F2937] overflow-hidden">
-                        <div
-                          className="h-full bg-[#1D4ED8] dark:bg-[#3B82F6] transition-all"
-                          style={{ width: `${pct}%` }}
-                        />
+                        <div className="h-full bg-[#1D4ED8] dark:bg-[#3B82F6]" style={{ width: `${pct}%` }} />
                       </div>
 
                       {dl.status !== 'completed' && dl.status !== 'cancelled' && (
@@ -413,12 +526,9 @@ export function BrowserSidePanel({
                           <button
                             type="button"
                             onClick={() =>
-                              onUpdateDownloadStatus(
-                                dl.id,
-                                dl.status === 'paused' ? 'downloading' : 'paused',
-                              )
+                              onUpdateDownloadStatus(dl.id, dl.status === 'paused' ? 'downloading' : 'paused')
                             }
-                            className="inline-flex items-center gap-1 text-[#525B6B] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F1F5F9]"
+                            className="inline-flex items-center gap-1 text-[#525B6B] dark:text-[#94A3B8]"
                           >
                             {dl.status === 'paused' ? (
                               <>
@@ -469,7 +579,7 @@ export function BrowserSidePanel({
 
             <div className="space-y-2">
               <label htmlFor="setting-home" className="block text-[12px] font-medium text-[#525B6B] dark:text-[#94A3B8]">
-                Custom homepage
+                Homepage
               </label>
               <input
                 id="setting-home"
@@ -486,30 +596,24 @@ export function BrowserSidePanel({
               </p>
               {[
                 {
-                  label: 'HTTPS-first navigation',
+                  label: 'HTTPS-first upgrade',
                   checked: settings.security.httpsFirst,
                   onChange: (v: boolean) =>
                     onUpdateSettings({ security: { ...settings.security, httpsFirst: v } }),
                 },
                 {
-                  label: 'Tracker blocking',
-                  checked: settings.security.blockTrackers,
+                  label: 'Block 3rd-party cookies (native policy)',
+                  checked: settings.security.blockThirdPartyCookies,
                   onChange: (v: boolean) =>
-                    onUpdateSettings({ security: { ...settings.security, blockTrackers: v } }),
+                    onUpdateSettings({ security: { ...settings.security, blockThirdPartyCookies: v } }),
                 },
                 {
-                  label: 'Ad blocking',
-                  checked: settings.security.blockAds,
-                  onChange: (v: boolean) =>
-                    onUpdateSettings({ security: { ...settings.security, blockAds: v } }),
-                },
-                {
-                  label: 'Enable JavaScript globally',
+                  label: 'Allow JavaScript (iframe sandbox)',
                   checked: settings.javascriptEnabled,
                   onChange: (v: boolean) => onUpdateSettings({ javascriptEnabled: v }),
                 },
                 {
-                  label: 'Mobile user agent mode',
+                  label: 'Mobile user agent (native target)',
                   checked: settings.mobileUserAgent,
                   onChange: (v: boolean) => onUpdateSettings({ mobileUserAgent: v }),
                 },
@@ -533,29 +637,15 @@ export function BrowserSidePanel({
 
             <div className="space-y-2 pt-2 border-t border-[#E2E6EC] dark:border-[#222938]">
               <label htmlFor="setting-ua" className="block text-[12px] font-medium text-[#525B6B] dark:text-[#94A3B8]">
-                Custom User-Agent override
+                Custom User-Agent override (native)
               </label>
               <input
                 id="setting-ua"
                 type="text"
                 value={settings.customUserAgent}
                 onChange={(e) => onUpdateSettings({ customUserAgent: e.target.value })}
-                placeholder="Leave blank for default Zenit UA"
+                placeholder="Blank uses default runtime UA"
                 className="w-full px-3 py-1.5 font-mono text-[11px] rounded-md border border-[#E2E6EC] dark:border-[#2A3346] bg-[#F9FAFB] dark:bg-[#0B0E14] text-[#111827] dark:text-[#F1F5F9]"
-              />
-            </div>
-
-            <div className="space-y-2 pt-2 border-t border-[#E2E6EC] dark:border-[#222938]">
-              <label htmlFor="setting-css" className="block text-[12px] font-medium text-[#525B6B] dark:text-[#94A3B8]">
-                Custom CSS injection
-              </label>
-              <textarea
-                id="setting-css"
-                rows={3}
-                value={settings.customCss}
-                onChange={(e) => onUpdateSettings({ customCss: e.target.value })}
-                placeholder="body { line-height: 1.7; }"
-                className="w-full px-3 py-2 font-mono text-[11px] rounded-md border border-[#E2E6EC] dark:border-[#2A3346] bg-[#F9FAFB] dark:bg-[#0B0E14] text-[#111827] dark:text-[#F1F5F9]"
               />
             </div>
 
@@ -563,48 +653,8 @@ export function BrowserSidePanel({
               <p className="text-[12px] font-medium text-[#525B6B] dark:text-[#94A3B8]">
                 Userscripts ({settings.userscripts.length})
               </p>
-              <ul className="space-y-2">
-                {settings.userscripts.map((script) => (
-                  <li key={script.id} className="flex items-start justify-between gap-2 text-[12px]">
-                    <label className="flex items-start gap-2 cursor-pointer min-w-0">
-                      <input
-                        type="checkbox"
-                        checked={script.enabled}
-                        onChange={(e) =>
-                          onUpdateSettings({
-                            userscripts: settings.userscripts.map((s) =>
-                              s.id === script.id ? { ...s, enabled: e.target.checked } : s,
-                            ),
-                          })
-                        }
-                        className="mt-0.5 h-3.5 w-3.5 accent-[#1D4ED8]"
-                      />
-                      <span className="min-w-0">
-                        <span className="block font-medium text-[#111827] dark:text-[#F1F5F9]">
-                          {script.name}
-                        </span>
-                        <span className="block font-mono text-[11px] text-[#525B6B] dark:text-[#94A3B8] truncate">
-                          {script.matchPattern}
-                        </span>
-                      </span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateSettings({
-                          userscripts: settings.userscripts.filter((s) => s.id !== script.id),
-                        })
-                      }
-                      aria-label={`Delete userscript ${script.name}`}
-                      className="text-[#6B7280] hover:text-[#DC2626] p-0.5"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
               <form
-                className="space-y-1.5 pt-2"
+                className="space-y-1.5"
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!newScriptName.trim() || !newScriptCode.trim()) return;
@@ -628,7 +678,7 @@ export function BrowserSidePanel({
                   type="text"
                   value={newScriptName}
                   onChange={(e) => setNewScriptName(e.target.value)}
-                  placeholder="New script name"
+                  placeholder="Script name"
                   aria-label="New userscript name"
                   className="w-full px-2.5 py-1 text-[12px] rounded-md border border-[#E2E6EC] dark:border-[#2A3346] bg-[#F9FAFB] dark:bg-[#0B0E14] text-[#111827] dark:text-[#F1F5F9]"
                 />
@@ -644,13 +694,13 @@ export function BrowserSidePanel({
                   type="text"
                   value={newScriptCode}
                   onChange={(e) => setNewScriptCode(e.target.value)}
-                  placeholder="console.log('ready');"
+                  placeholder="document.body.style.fontSize = '16px';"
                   aria-label="New userscript code"
                   className="w-full px-2.5 py-1 font-mono text-[11px] rounded-md border border-[#E2E6EC] dark:border-[#2A3346] bg-[#F9FAFB] dark:bg-[#0B0E14] text-[#111827] dark:text-[#F1F5F9]"
                 />
                 <button
                   type="submit"
-                  className="px-3 py-1 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#1B2230]"
+                  className="px-3 py-1 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#111827] dark:text-[#F1F5F9]"
                 >
                   Add userscript
                 </button>
@@ -661,14 +711,14 @@ export function BrowserSidePanel({
               <button
                 type="button"
                 onClick={onClearCache}
-                className="flex-1 px-3 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#111827] dark:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#1B2230] whitespace-nowrap"
+                className="flex-1 px-3 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#111827] dark:text-[#F1F5F9]"
               >
                 Clear cache
               </button>
               <button
                 type="button"
                 onClick={onClearCookies}
-                className="flex-1 px-3 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#DC2626] hover:bg-[#FEF2F2] dark:hover:bg-[#2A1517] whitespace-nowrap"
+                className="flex-1 px-3 py-1.5 text-[12px] font-medium rounded-md border border-[#E2E6EC] dark:border-[#2A3346] text-[#DC2626]"
               >
                 Clear cookies
               </button>

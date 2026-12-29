@@ -17,8 +17,8 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.ProgressBar
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
@@ -29,9 +29,9 @@ import java.io.ByteArrayInputStream
 import java.util.UUID
 
 /**
- * ZenitBrowser Android Tester (Phase 3 Prototype).
+ * ZenitBrowser Android Native Shell (Phase 3 — Android System WebView).
  *
- * Uses ONLY the host OS-installed Android System WebView provider.
+ * Uses ONLY the device-installed Android System WebView provider.
  * Never bundles Chromium, Blink, or GeckoView.
  */
 class MainActivity : AppCompatActivity() {
@@ -40,21 +40,24 @@ class MainActivity : AppCompatActivity() {
         val id: String = UUID.randomUUID().toString(),
         val privateMode: Boolean,
         val webView: WebView,
+        var isLoading: Boolean = false,
         var blockedCount: Int = 0
     )
 
     private lateinit var webViewContainer: FrameLayout
     private lateinit var addressInput: EditText
+    private lateinit var securityIcon: ImageView
+    private lateinit var btnReloadStop: ImageButton
     private lateinit var loadProgress: ProgressBar
-    private lateinit var runtimeInfoText: TextView
+    private lateinit var btnBack: ImageButton
+    private lateinit var btnForward: ImageButton
     private lateinit var btnTabs: Button
-    private lateinit var btnUserAgent: Button
-    private lateinit var btnJsToggle: Button
 
     private val tabs = mutableListOf<BrowserTab>()
     private var activeTabIndex = -1
     private var desktopUaMode = false
     private var jsEnabled = true
+    private var webViewProviderLabel = "unavailable"
 
     private val desktopUserAgent =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) ZenitBrowser/0.2"
@@ -65,73 +68,52 @@ class MainActivity : AppCompatActivity() {
 
         webViewContainer = findViewById(R.id.webViewContainer)
         addressInput = findViewById(R.id.addressInput)
+        securityIcon = findViewById(R.id.securityIcon)
+        btnReloadStop = findViewById(R.id.btnReloadStop)
         loadProgress = findViewById(R.id.loadProgress)
-        runtimeInfoText = findViewById(R.id.runtimeInfoText)
+        btnBack = findViewById(R.id.btnBack)
+        btnForward = findViewById(R.id.btnForward)
         btnTabs = findViewById(R.id.btnTabs)
-        btnUserAgent = findViewById(R.id.btnUserAgent)
-        btnJsToggle = findViewById(R.id.btnJsToggle)
 
-        reportSystemWebViewProvider()
+        probeSystemWebViewProvider()
         bindControls()
         registerBackNavigation()
 
-        openTab("https://example.org", privateMode = false)
+        openTab("https://www.startpage.com/", privateMode = false)
     }
 
-    private fun reportSystemWebViewProvider() {
+    private fun probeSystemWebViewProvider() {
         val pkg = WebViewCompat.getCurrentWebViewPackage(this)
         if (pkg == null) {
-            runtimeInfoText.text = "WebView: unavailable"
+            webViewProviderLabel = "Unavailable"
             AlertDialog.Builder(this)
                 .setTitle("Android System WebView Required")
                 .setMessage(
-                    "ZenitBrowser does not bundle a browser engine. Please install or enable Android System WebView from your system provider."
+                    "ZenitBrowser does not bundle a rendering engine. Install or enable Android System WebView from your system provider."
                 )
                 .setPositiveButton("OK", null)
                 .show()
             return
         }
-        val version = pkg.versionName ?: "unknown"
-        runtimeInfoText.text = "WebView: ${pkg.packageName} ($version)"
+        webViewProviderLabel = "${pkg.packageName} (${pkg.versionName ?: "unknown"})"
     }
 
     private fun bindControls() {
-        findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
+        btnBack.setOnClickListener {
             currentTab()?.webView?.takeIf { it.canGoBack() }?.goBack()
         }
-        findViewById<ImageButton>(R.id.btnForward).setOnClickListener {
+        btnForward.setOnClickListener {
             currentTab()?.webView?.takeIf { it.canGoForward() }?.goForward()
         }
-        findViewById<ImageButton>(R.id.btnReload).setOnClickListener {
-            currentTab()?.webView?.reload()
+        findViewById<ImageButton>(R.id.btnHome).setOnClickListener {
+            currentTab()?.webView?.loadUrl("https://www.startpage.com/")
         }
-        findViewById<Button>(R.id.btnNewTab).setOnClickListener {
-            openTab("https://duckduckgo.com/", privateMode = false)
-        }
-        findViewById<Button>(R.id.btnPrivateTab).setOnClickListener {
-            openTab("https://duckduckgo.com/", privateMode = true)
-            Toast.makeText(this, "Private tab opened (cache & history disabled)", Toast.LENGTH_SHORT).show()
+        btnReloadStop.setOnClickListener {
+            val tab = currentTab() ?: return@setOnClickListener
+            if (tab.isLoading) tab.webView.stopLoading() else tab.webView.reload()
         }
         btnTabs.setOnClickListener { showTabSwitcher() }
-        btnUserAgent.setOnClickListener {
-            desktopUaMode = !desktopUaMode
-            btnUserAgent.text = if (desktopUaMode) "UA: Desktop" else "UA: Mobile"
-            applySettingsToAllTabs()
-            currentTab()?.webView?.reload()
-        }
-        btnJsToggle.setOnClickListener {
-            jsEnabled = !jsEnabled
-            btnJsToggle.text = if (jsEnabled) "JS: On" else "JS: Off"
-            applySettingsToAllTabs()
-            currentTab()?.webView?.reload()
-        }
-        findViewById<Button>(R.id.btnClearData).setOnClickListener {
-            currentTab()?.webView?.clearCache(true)
-            currentTab()?.webView?.clearHistory()
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            Toast.makeText(this, "Cache, history, and cookies cleared", Toast.LENGTH_SHORT).show()
-        }
+        findViewById<ImageButton>(R.id.btnMenu).setOnClickListener { showBrowserMenu() }
 
         addressInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
@@ -158,6 +140,24 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun syncToolbarState() {
+        val tab = currentTab() ?: return
+        btnBack.isEnabled = tab.webView.canGoBack()
+        btnBack.alpha = if (btnBack.isEnabled) 1.0f else 0.35f
+        btnForward.isEnabled = tab.webView.canGoForward()
+        btnForward.alpha = if (btnForward.isEnabled) 1.0f else 0.35f
+        btnReloadStop.setImageResource(
+            if (tab.isLoading) android.R.drawable.ic_menu_close_clear_cancel
+            else android.R.drawable.ic_menu_rotate
+        )
+        val url = tab.webView.url ?: ""
+        securityIcon.setImageResource(
+            if (url.startsWith("https://")) android.R.drawable.ic_secure
+            else android.R.drawable.ic_partial_secure
+        )
+        btnTabs.text = tabs.size.toString()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView(tab: BrowserTab) {
         val settings = tab.webView.settings
@@ -167,26 +167,32 @@ class MainActivity : AppCompatActivity() {
         settings.allowFileAccess = false
         settings.allowContentAccess = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        settings.cacheMode = if (tab.privateMode) {
-            WebSettings.LOAD_NO_CACHE
-        } else {
-            WebSettings.LOAD_DEFAULT
-        }
+        settings.cacheMode = if (tab.privateMode) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
         settings.userAgentString = if (desktopUaMode) desktopUserAgent else null
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
             settings.safeBrowsingEnabled = true
         }
 
+        tab.webView.setDownloadListener { url, _, contentDisposition, _, _ ->
+            Toast.makeText(
+                this,
+                "Download intercepted: ${contentDisposition.ifBlank { url }}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+
         tab.webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 if (tab.id != currentTab()?.id) return
-                if (newProgress in 1..99) {
+                tab.isLoading = newProgress in 1..99
+                if (tab.isLoading) {
                     loadProgress.visibility = View.VISIBLE
                     loadProgress.progress = newProgress
                 } else {
                     loadProgress.visibility = View.GONE
                 }
+                syncToolbarState()
             }
         }
 
@@ -198,22 +204,18 @@ class MainActivity : AppCompatActivity() {
                 val reqUrl = request?.url?.toString() ?: return null
                 if (ZenitUrlPolicy.isBlockedTracker(reqUrl)) {
                     tab.blockedCount += 1
-                    return WebResourceResponse(
-                        "text/plain",
-                        "utf-8",
-                        ByteArrayInputStream(ByteArray(0))
-                    )
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 }
                 return super.shouldInterceptRequest(view, request)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
+                tab.isLoading = false
                 if (tab.id == currentTab()?.id && url != null) {
                     addressInput.setText(url)
                 }
-                if (tab.privateMode) {
-                    view?.clearHistory()
-                }
+                if (tab.privateMode) view?.clearHistory()
+                syncToolbarState()
             }
 
             override fun onReceivedSslError(
@@ -222,11 +224,7 @@ class MainActivity : AppCompatActivity() {
                 error: SslError?
             ) {
                 handler?.cancel()
-                Toast.makeText(
-                    this@MainActivity,
-                    "Blocked untrusted TLS certificate",
-                    Toast.LENGTH_LONG
-                ).show()
+                Toast.makeText(this@MainActivity, "Blocked untrusted TLS certificate", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -252,8 +250,8 @@ class MainActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
-        btnTabs.text = tabs.size.toString()
         addressInput.setText(active.webView.url ?: "")
+        syncToolbarState()
     }
 
     private fun showTabSwitcher() {
@@ -264,10 +262,59 @@ class MainActivity : AppCompatActivity() {
         }.toTypedArray()
 
         AlertDialog.Builder(this)
-            .setTitle("Open Tabs (${tabs.size})")
+            .setTitle("Tabs (${tabs.size})")
             .setItems(labels) { _, which -> switchToTab(which) }
-            .setNegativeButton("Close Current") { _, _ -> closeCurrentTab() }
-            .setPositiveButton("New Tab") { _, _ -> openTab("https://duckduckgo.com/", false) }
+            .setNeutralButton("New Private") { _, _ -> openTab("https://www.startpage.com/", true) }
+            .setNegativeButton("Close Active") { _, _ -> closeCurrentTab() }
+            .setPositiveButton("New Tab") { _, _ -> openTab("https://www.startpage.com/", false) }
+            .show()
+    }
+
+    private fun showBrowserMenu() {
+        val tab = currentTab()
+        val actualUa = tab?.webView?.settings?.userAgentString ?: "unavailable"
+        val items = arrayOf(
+            "User-Agent: ${if (desktopUaMode) "Desktop" else "Mobile"} (tap to switch)",
+            "JavaScript: ${if (jsEnabled) "Enabled" else "Disabled"} (tap to toggle)",
+            "Security & Runtime Report",
+            "Clear Cache, History & Cookies"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("ZenitBrowser")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> {
+                        desktopUaMode = !desktopUaMode
+                        tabs.forEach { configureWebView(it) }
+                        tab?.webView?.reload()
+                    }
+                    1 -> {
+                        jsEnabled = !jsEnabled
+                        tabs.forEach { configureWebView(it) }
+                        tab?.webView?.reload()
+                    }
+                    2 -> {
+                        AlertDialog.Builder(this)
+                            .setTitle("Runtime Security Report")
+                            .setMessage(
+                                "WebView Provider: $webViewProviderLabel\n" +
+                                    "Blocked requests (tab): ${tab?.blockedCount ?: 0}\n" +
+                                    "JavaScript enabled: $jsEnabled\n" +
+                                    "Private tab: ${tab?.privateMode ?: false}\n" +
+                                    "Actual UA: $actualUa"
+                            )
+                            .setPositiveButton("Close", null)
+                            .show()
+                    }
+                    3 -> {
+                        tab?.webView?.clearCache(true)
+                        tab?.webView?.clearHistory()
+                        CookieManager.getInstance().removeAllCookies(null)
+                        CookieManager.getInstance().flush()
+                        Toast.makeText(this, "Browser data cleared", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
             .show()
     }
 
@@ -280,15 +327,7 @@ class MainActivity : AppCompatActivity() {
         }
         tab.webView.destroy()
         tabs.removeAt(activeTabIndex)
-        if (tabs.isEmpty()) {
-            openTab("https://example.org", privateMode = false)
-        } else {
-            switchToTab(tabs.lastIndex)
-        }
-    }
-
-    private fun applySettingsToAllTabs() {
-        tabs.forEach { configureWebView(it) }
+        if (tabs.isEmpty()) openTab("https://www.startpage.com/", false) else switchToTab(tabs.lastIndex)
     }
 
     private fun currentTab(): BrowserTab? = tabs.getOrNull(activeTabIndex)

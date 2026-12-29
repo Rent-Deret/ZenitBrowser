@@ -5,6 +5,8 @@ import {
   createDownloadEntry,
   createTab,
   exportBookmarksToNetscapeHtml,
+  filterPersistableTabs,
+  formatTruncatedUrl,
   matchesTrackerDomain,
   navigateTab,
   parseBookmarksImport,
@@ -17,7 +19,6 @@ test('upgrades public http URLs to https when httpsFirst is enabled', () => {
   const result = resolveAddressInput('http://example.org/docs', DEFAULT_SETTINGS);
   assert.equal(result.url, 'https://example.org/docs');
   assert.equal(result.upgradedFromHttp, true);
-  assert.equal(result.certificateError, null);
 });
 
 test('keeps localhost as http even with httpsFirst enabled', () => {
@@ -26,20 +27,46 @@ test('keeps localhost as http even with httpsFirst enabled', () => {
   assert.equal(result.upgradedFromHttp, false);
 });
 
-test('routes plain text queries to selected search engine', () => {
-  const result = resolveAddressInput('webkitgtk rust bindings', {
+test('routes plain text queries to Startpage by default', () => {
+  const result = resolveAddressInput('zenit browser', DEFAULT_SETTINGS);
+  assert.equal(result.url, 'https://www.startpage.com/do/search?q=zenit+browser');
+});
+
+test('routes plain text queries to Google and Brave search engines', () => {
+  const google = resolveAddressInput('webkitgtk rust', {
+    ...DEFAULT_SETTINGS,
+    searchEngine: 'google',
+  });
+  assert.equal(google.url, 'https://www.google.com/search?q=webkitgtk+rust');
+
+  const brave = resolveAddressInput('webkitgtk rust bindings', {
     ...DEFAULT_SETTINGS,
     searchEngine: 'brave',
   });
   assert.equal(
-    result.url,
+    brave.url,
     'https://search.brave.com/search?q=webkitgtk+rust+bindings',
   );
 });
 
-test('flags simulated expired TLS certificate URLs', () => {
-  const result = resolveAddressInput('https://expired.badssl.test', DEFAULT_SETTINGS);
-  assert.ok(result.certificateError?.includes('ERR_CERT_DATE_INVALID'));
+test('does not invent simulated blocked request counts on new or navigated tabs', () => {
+  const tab = createTab('t1', 'https://www.startpage.com/', false, DEFAULT_SETTINGS);
+  assert.equal(tab.blockedRequestsVerified, null);
+  const visited = navigateTab(tab, 'https://example.org/', DEFAULT_SETTINGS);
+  assert.equal(visited.blockedRequestsVerified, null);
+});
+
+test('formats truncated URLs cleanly for unfocused address bar', () => {
+  assert.equal(
+    formatTruncatedUrl('https://www.startpage.com/', 40),
+    'startpage.com',
+  );
+  const longUrl =
+    'https://docs.gtk.org/gtk4/class.ApplicationWindow.html?section=methods&expanded=true';
+  const truncated = formatTruncatedUrl(longUrl, 36);
+  assert.equal(truncated.length, 36);
+  assert.ok(truncated.endsWith('…'));
+  assert.equal(formatTruncatedUrl('zenit://home', 36), 'zenit://home');
 });
 
 test('matches known tracker domains and subdomains', () => {
@@ -60,6 +87,16 @@ test('supports back and forward navigation stack', () => {
   const forward = stepTabHistory(back, 1);
   assert.equal(forward.url, 'https://example.org/');
   assert.equal(forward.historyIndex, 1);
+});
+
+test('excludes private tabs from persistent session restore', () => {
+  const normal = createTab('t-norm', 'https://www.startpage.com/', false, DEFAULT_SETTINGS);
+  const priv = createTab('t-priv', 'https://example.org/', true, DEFAULT_SETTINGS);
+  const persisted = filterPersistableTabs([normal, priv]);
+  assert.equal(persisted.length, 1);
+  assert.equal(persisted[0].id, 't-norm');
+  assert.equal(persisted[0].lifecycle, 'idle');
+  assert.equal(persisted[0].loadProgress, 0);
 });
 
 test('sanitizes traversal paths and flags executable downloads', () => {

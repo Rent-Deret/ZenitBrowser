@@ -11,8 +11,9 @@ export const SEARCH_ENGINES: Record<
   SearchEngineId,
   { label: string; baseUrl: string; queryParam: string }
 > = {
-  duckduckgo: { label: 'DuckDuckGo', baseUrl: 'https://duckduckgo.com/', queryParam: 'q' },
   startpage: { label: 'Startpage', baseUrl: 'https://www.startpage.com/do/search', queryParam: 'q' },
+  google: { label: 'Google', baseUrl: 'https://www.google.com/search', queryParam: 'q' },
+  duckduckgo: { label: 'DuckDuckGo', baseUrl: 'https://duckduckgo.com/', queryParam: 'q' },
   brave: { label: 'Brave Search', baseUrl: 'https://search.brave.com/search', queryParam: 'q' },
   ecosia: { label: 'Ecosia', baseUrl: 'https://www.ecosia.org/search', queryParam: 'q' },
 };
@@ -56,37 +57,20 @@ export const DEFAULT_SECURITY_POLICY: SecurityPolicy = {
 };
 
 export const DEFAULT_SETTINGS: BrowserSettings = {
-  homepage: 'zenit://home',
-  searchEngine: 'duckduckgo',
+  homepage: 'https://www.startpage.com/',
+  searchEngine: 'startpage',
   darkMode: false,
   mobileUserAgent: false,
   customUserAgent: '',
   javascriptEnabled: true,
   customCss: '',
   security: DEFAULT_SECURITY_POLICY,
-  userscripts: [
-    {
-      id: 'us-reader-focus',
-      name: 'Compact article reading width',
-      matchPattern: 'https://*.wikipedia.org/*',
-      code: 'document.documentElement.style.setProperty("--reading-max", "72ch");',
-      enabled: true,
-    },
-    {
-      id: 'us-reduce-autoplay',
-      name: 'Pause muted background videos',
-      matchPattern: 'https://*/*',
-      code: 'document.querySelectorAll("video[autoplay]").forEach(v => v.pause());',
-      enabled: false,
-    },
-  ],
+  userscripts: [],
 };
 
 export interface NavigationResolution {
   url: string;
   upgradedFromHttp: boolean;
-  certificateError: string | null;
-  blockedTrackers: number;
 }
 
 export function buildSearchUrl(query: string, engine: SearchEngineId): string {
@@ -113,22 +97,6 @@ export function matchesTrackerDomain(rawUrl: string): boolean {
   }
 }
 
-export function estimateBlockedTrackers(url: string, policy: SecurityPolicy): number {
-  if (!policy.blockTrackers && !policy.blockAds) return 0;
-  if (url.startsWith('zenit://') || url === 'about:blank') return 0;
-  if (matchesTrackerDomain(url)) return 1;
-  try {
-    const host = new URL(url).hostname.toLowerCase();
-    if (host.includes('badssl')) return 0;
-    if (host.includes('news') || host.includes('wiki') || host.includes('docs')) {
-      return policy.blockTrackers && policy.blockAds ? 4 : 2;
-    }
-    return policy.blockTrackers && policy.blockAds ? 2 : 1;
-  } catch {
-    return 0;
-  }
-}
-
 export function resolveAddressInput(
   rawInput: string,
   settings: BrowserSettings,
@@ -136,10 +104,8 @@ export function resolveAddressInput(
   const trimmed = rawInput.trim();
   if (!trimmed) {
     return {
-      url: settings.homepage || 'zenit://home',
+      url: settings.homepage || 'https://www.startpage.com/',
       upgradedFromHttp: false,
-      certificateError: null,
-      blockedTrackers: 0,
     };
   }
 
@@ -147,8 +113,6 @@ export function resolveAddressInput(
     return {
       url: trimmed,
       upgradedFromHttp: false,
-      certificateError: null,
-      blockedTrackers: 0,
     };
   }
 
@@ -168,12 +132,9 @@ export function resolveAddressInput(
   }
 
   if (!candidate) {
-    const searchUrl = buildSearchUrl(trimmed, settings.searchEngine);
     return {
-      url: searchUrl,
+      url: buildSearchUrl(trimmed, settings.searchEngine),
       upgradedFromHttp: false,
-      certificateError: null,
-      blockedTrackers: estimateBlockedTrackers(searchUrl, settings.security),
     };
   }
 
@@ -181,8 +142,6 @@ export function resolveAddressInput(
     return {
       url: buildSearchUrl(trimmed, settings.searchEngine),
       upgradedFromHttp: false,
-      certificateError: null,
-      blockedTrackers: 0,
     };
   }
 
@@ -196,28 +155,35 @@ export function resolveAddressInput(
     upgradedFromHttp = true;
   }
 
-  const finalUrl = candidate.toString();
-  const certError =
-    candidate.hostname.toLowerCase().includes('expired.badssl') ||
-    candidate.hostname.toLowerCase().includes('self-signed.badssl')
-      ? 'NET::ERR_CERT_DATE_INVALID — The server TLS certificate has expired or is untrusted.'
-      : null;
-
   return {
-    url: finalUrl,
+    url: candidate.toString(),
     upgradedFromHttp,
-    certificateError: certError,
-    blockedTrackers: certError ? 0 : estimateBlockedTrackers(finalUrl, settings.security),
   };
+}
+
+/**
+ * Formats a clean, compact URL for display in the unfocused address bar
+ * (keeps host visible and truncates long paths/queries cleanly).
+ */
+export function formatTruncatedUrl(rawUrl: string, maxLen = 52): string {
+  if (!rawUrl || rawUrl.startsWith('zenit://') || rawUrl === 'about:blank') {
+    return rawUrl;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.replace(/^www\./, '');
+    const rest = `${parsed.pathname === '/' ? '' : parsed.pathname}${parsed.search}`;
+    const compact = `${host}${rest}`;
+    if (compact.length <= maxLen) return compact;
+    return `${compact.slice(0, maxLen - 1)}…`;
+  } catch {
+    return rawUrl.length > maxLen ? `${rawUrl.slice(0, maxLen - 1)}…` : rawUrl;
+  }
 }
 
 export function derivePageTitle(url: string): string {
   const map: Record<string, string> = {
     'zenit://home': 'New Tab',
-    'zenit://docs': 'Architecture Overview',
-    'zenit://security': 'Privacy & Security Summary',
-    'zenit://bookmarks': 'Bookmarks Manager',
-    'zenit://downloads': 'Downloads',
     'about:blank': 'Blank Page',
   };
   if (map[url]) return map[url];
@@ -325,6 +291,7 @@ export function createTab(
   createdAt = Date.now(),
 ): TabRecord {
   const resolved = resolveAddressInput(url, settings);
+  const isInternal = resolved.url.startsWith('zenit://') || resolved.url === 'about:blank';
   return {
     id,
     title: derivePageTitle(resolved.url),
@@ -333,8 +300,14 @@ export function createTab(
     historyIndex: 0,
     privateMode,
     upgradedFromHttp: resolved.upgradedFromHttp,
-    blockedCount: resolved.blockedTrackers,
-    certificateError: resolved.certificateError,
+    lifecycle: isInternal ? 'idle' : 'loading',
+    loadProgress: isInternal ? 0 : 15,
+    lastHttpStatus: null,
+    frameBlockedReason: null,
+    xFrameOptions: null,
+    cspFrameAncestors: null,
+    blockedRequestsVerified: null,
+    lastActiveAt: createdAt,
     createdAt,
   };
 }
@@ -345,6 +318,7 @@ export function navigateTab(
   settings: BrowserSettings,
 ): TabRecord {
   const resolved = resolveAddressInput(rawUrl, settings);
+  const isInternal = resolved.url.startsWith('zenit://') || resolved.url === 'about:blank';
   const nextStack = [...tab.historyStack.slice(0, tab.historyIndex + 1), resolved.url];
   return {
     ...tab,
@@ -353,8 +327,14 @@ export function navigateTab(
     historyStack: nextStack,
     historyIndex: nextStack.length - 1,
     upgradedFromHttp: resolved.upgradedFromHttp,
-    blockedCount: resolved.blockedTrackers,
-    certificateError: resolved.certificateError,
+    lifecycle: isInternal ? 'idle' : 'loading',
+    loadProgress: isInternal ? 0 : 20,
+    lastHttpStatus: null,
+    frameBlockedReason: null,
+    xFrameOptions: null,
+    cspFrameAncestors: null,
+    blockedRequestsVerified: null,
+    lastActiveAt: Date.now(),
   };
 }
 
@@ -364,18 +344,41 @@ export function stepTabHistory(tab: TabRecord, delta: -1 | 1): TabRecord {
     return tab;
   }
   const url = tab.historyStack[targetIndex];
+  const isInternal = url.startsWith('zenit://') || url === 'about:blank';
   return {
     ...tab,
     url,
     title: derivePageTitle(url),
     historyIndex: targetIndex,
-    certificateError: url.includes('badssl')
-      ? 'NET::ERR_CERT_DATE_INVALID — The server TLS certificate has expired or is untrusted.'
-      : null,
+    lifecycle: isInternal ? 'idle' : 'loading',
+    loadProgress: isInternal ? 0 : 20,
+    lastHttpStatus: null,
+    frameBlockedReason: null,
+    lastActiveAt: Date.now(),
   };
 }
 
-export function getActiveUserAgent(settings: BrowserSettings): string {
+/**
+ * Returns only non-private tabs eligible for persistent session restore.
+ */
+export function filterPersistableTabs(tabs: TabRecord[]): TabRecord[] {
+  return tabs
+    .filter((t) => !t.privateMode)
+    .map((t) => ({
+      ...t,
+      lifecycle: 'idle',
+      loadProgress: 0,
+    }));
+}
+
+export function getRealBrowserUserAgent(): string {
+  if (typeof navigator !== 'undefined' && navigator.userAgent) {
+    return navigator.userAgent;
+  }
+  return 'Unavailable (non-browser runtime)';
+}
+
+export function getConfiguredUserAgent(settings: BrowserSettings): string {
   if (settings.customUserAgent.trim()) return settings.customUserAgent.trim();
   return settings.mobileUserAgent ? MOBILE_UA : DESKTOP_UA;
 }

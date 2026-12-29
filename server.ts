@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
@@ -32,6 +34,61 @@ function checkFirstExisting(paths: string[]): string | null {
     }
   }
   return null;
+}
+
+function isPrivateOrReservedIp(ip: string): boolean {
+  const version = net.isIP(ip);
+  if (version === 4) {
+    const parts = ip.split('.').map(Number);
+    if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (version === 6) {
+    const lower = ip.toLowerCase();
+    if (lower === '::' || lower === '::1') return true;
+    if (lower.startsWith('fc') || lower.startsWith('fd')) return true;
+    if (lower.startsWith('fe80:')) return true;
+    if (lower.startsWith('::ffff:')) {
+      return isPrivateOrReservedIp(lower.slice(7));
+    }
+    return false;
+  }
+  return true;
+}
+
+function parseFramePolicy(
+  xFrameOptions: string | null,
+  csp: string | null,
+): { embeddable: boolean; reason: string | null } {
+  if (xFrameOptions) {
+    const val = xFrameOptions.trim().toLowerCase();
+    if (val === 'deny' || val === 'sameorigin' || val.startsWith('allow-from')) {
+      return {
+        embeddable: false,
+        reason: `Blocked by server header X-Frame-Options: ${xFrameOptions.trim()}`,
+      };
+    }
+  }
+  if (csp) {
+    const match = csp.match(/frame-ancestors\s+([^;]+)/i);
+    if (match) {
+      const rule = match[1].trim().toLowerCase();
+      if (!rule.includes('*') && (rule.includes("'none'") || rule.includes("'self'") || rule.startsWith('https://'))) {
+        return {
+          embeddable: false,
+          reason: `Blocked by Content-Security-Policy: frame-ancestors ${match[1].trim()}`,
+        };
+      }
+    }
+  }
+  return { embeddable: true, reason: null };
 }
 
 function buildRepoTree(dirPath: string, relBase = ''): RepoNode[] {
@@ -136,6 +193,113 @@ async function startServer() {
         node,
       },
     });
+  });
+
+  // SSRF-safe header inspector returning real HTTP/TLS/frame policy metadata
+  app.get('/api/inspect-url', async (req, res) => {
+    const raw = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      res.status(400).json({ ok: false, error: 'Invalid URL format.' });
+      return;
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      res.status(400).json({ ok: false, error: 'Only http:// and https:// URLs can be inspected.' });
+      return;
+    }
+
+    try {
+      const addresses = await dns.lookup(parsed.hostname, { all: true });
+      if (addresses.length === 0 || addresses.some((a) => isPrivateOrReservedIp(a.address))) {
+        res.status(403).json({
+          ok: false,
+          reachable: false,
+          error: 'Inspection blocked for private, loopback, or reserved IP addresses.',
+        });
+        return;
+      }
+    } catch {
+      res.json({
+        ok: true,
+        reachable: false,
+        finalUrl: parsed.toString(),
+        status: null,
+        https: parsed.protocol === 'https:',
+        xFrameOptions: null,
+        cspFrameAncestors: null,
+        embeddable: true,
+        frameReason: null,
+        error: 'DNS lookup failed or outbound network unavailable in this sandbox.',
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch(parsed.toString(), {
+        method: 'GET',
+        redirect: 'follow',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'ZenitBrowser-Inspector/0.2',
+          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
+        },
+      });
+      const finalUrl = response.url || parsed.toString();
+      const xfo = response.headers.get('x-frame-options');
+      const csp = response.headers.get('content-security-policy');
+      const framePolicy = parseFramePolicy(xfo, csp);
+      let title: string | null = null;
+
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('text/html')) {
+        const chunk = (await response.text()).slice(0, 16384);
+        const match = chunk.match(/<title[^>]*>([^<]{1,120})<\/title>/i);
+        if (match) title = match[1].trim();
+      } else {
+        await response.body?.cancel();
+      }
+
+      const cspMatch = csp?.match(/frame-ancestors\s+([^;]+)/i);
+
+      res.json({
+        ok: true,
+        reachable: true,
+        finalUrl,
+        status: response.status,
+        contentType,
+        title,
+        https: finalUrl.startsWith('https://'),
+        xFrameOptions: xfo,
+        cspFrameAncestors: cspMatch ? cspMatch[1].trim() : null,
+        embeddable: framePolicy.embeddable,
+        frameReason: framePolicy.reason,
+        error: null,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error && err.name === 'AbortError'
+          ? 'Request timed out after 5s.'
+          : 'Unable to reach remote host from this container.';
+      res.json({
+        ok: true,
+        reachable: false,
+        finalUrl: parsed.toString(),
+        status: null,
+        https: parsed.protocol === 'https:',
+        xFrameOptions: null,
+        cspFrameAncestors: null,
+        embeddable: true,
+        frameReason: null,
+        error: message,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   app.get('/api/repo/tree', (_req, res) => {

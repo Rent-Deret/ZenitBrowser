@@ -20,6 +20,7 @@ interface SidebarProps {
   tabCount: number;
   bookmarkCount: number;
   privateTabCount: number;
+  desktopVisible?: boolean;
 }
 
 const NAV_ITEMS: { id: AppSection; label: string; icon: typeof Globe }[] = [
@@ -40,6 +41,7 @@ export function Sidebar({
   tabCount,
   bookmarkCount,
   privateTabCount,
+  desktopVisible = true,
 }: SidebarProps) {
   const navContent = (
     <div className="flex h-full flex-col justify-between bg-white dark:bg-[#111621] border-r border-[#E2E6EC] dark:border-[#222938]">
@@ -134,9 +136,11 @@ export function Sidebar({
 
   return (
     <>
-      <aside className="hidden lg:block w-[224px] shrink-0 h-screen sticky top-0">
-        {navContent}
-      </aside>
+      {desktopVisible && (
+        <aside className="hidden lg:block w-[224px] shrink-0 h-screen sticky top-0">
+          {navContent}
+        </aside>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden flex">

@@ -1,4 +1,4 @@
-export type SearchEngineId = 'duckduckgo' | 'startpage' | 'brave' | 'ecosia';
+export type SearchEngineId = 'startpage' | 'google' | 'duckduckgo' | 'brave' | 'ecosia';
 
 export type VendorId =
   | 'webkitgtk'
@@ -54,6 +54,23 @@ export interface BrowserSettings {
   userscripts: Userscript[];
 }
 
+export type TabLifecycleState = 'idle' | 'loading' | 'loaded' | 'frame-blocked' | 'error';
+
+export interface UrlInspectResponse {
+  ok: boolean;
+  reachable?: boolean;
+  finalUrl?: string;
+  status?: number | null;
+  contentType?: string;
+  title?: string | null;
+  https?: boolean;
+  xFrameOptions?: string | null;
+  cspFrameAncestors?: string | null;
+  embeddable?: boolean;
+  frameReason?: string | null;
+  error?: string | null;
+}
+
 export interface TabRecord {
   id: string;
   title: string;
@@ -62,8 +79,14 @@ export interface TabRecord {
   historyIndex: number;
   privateMode: boolean;
   upgradedFromHttp: boolean;
-  blockedCount: number;
-  certificateError: string | null;
+  lifecycle: TabLifecycleState;
+  loadProgress: number;
+  lastHttpStatus: number | null;
+  frameBlockedReason: string | null;
+  xFrameOptions: string | null;
+  cspFrameAncestors: string | null;
+  blockedRequestsVerified: number | null;
+  lastActiveAt: number;
   createdAt: number;
 }
 
