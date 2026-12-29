@@ -302,6 +302,84 @@ async function startServer() {
     }
   });
 
+  // SSRF-safe page source & offline snapshot fetcher (capped at 256 KB)
+  app.get('/api/page-source', async (req, res) => {
+    const raw = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      res.status(400).json({ ok: false, error: 'Invalid URL format.' });
+      return;
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      res.status(400).json({ ok: false, error: 'Only http:// and https:// URLs can be fetched.' });
+      return;
+    }
+
+    try {
+      const addresses = await dns.lookup(parsed.hostname, { all: true });
+      if (addresses.length === 0 || addresses.some((a) => isPrivateOrReservedIp(a.address))) {
+        res.status(403).json({
+          ok: false,
+          error: 'Source fetch blocked for private, loopback, or reserved IP addresses.',
+        });
+        return;
+      }
+    } catch {
+      res.json({
+        ok: false,
+        url: parsed.toString(),
+        error: 'DNS lookup failed or outbound network unavailable in this environment.',
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    const MAX_BYTES = 256 * 1024;
+    try {
+      const response = await fetch(parsed.toString(), {
+        method: 'GET',
+        redirect: 'follow',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'ZenitBrowser-SourceViewer/0.2',
+          Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
+        },
+      });
+      const contentType = response.headers.get('content-type') || '';
+      const rawText = await response.text();
+      const encoder = new TextEncoder();
+      const totalBytes = encoder.encode(rawText).byteLength;
+      const truncated = rawText.length > MAX_BYTES;
+      const html = truncated ? rawText.slice(0, MAX_BYTES) : rawText;
+      const titleMatch = html.match(/<title[^>]*>([^<]{1,140})<\/title>/i);
+
+      res.json({
+        ok: true,
+        url: parsed.toString(),
+        finalUrl: response.url || parsed.toString(),
+        status: response.status,
+        contentType,
+        title: titleMatch ? titleMatch[1].trim() : null,
+        bytes: totalBytes,
+        truncated,
+        html,
+        error: null,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error && err.name === 'AbortError'
+          ? 'Page source request timed out after 7s.'
+          : 'Unable to fetch remote page source from this container.';
+      res.json({ ok: false, url: parsed.toString(), error: message });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
   app.get('/api/repo/tree', (_req, res) => {
     try {
       const tree = buildRepoTree(REPO_ROOT);

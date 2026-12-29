@@ -42,6 +42,41 @@ export interface Userscript {
   enabled: boolean;
 }
 
+export type MenuPlatform = 'web' | 'linux' | 'windows' | 'macos' | 'android' | 'ios';
+
+export type MenuCategory = 'basic' | 'webpage' | 'advanced';
+
+export interface MenuItemCustomization {
+  id: string;
+  page: 0 | 1 | 2;
+  order: number;
+  enabled: boolean;
+}
+
+export interface MenuStateSettings {
+  lastPage: 0 | 1 | 2;
+  items: MenuItemCustomization[];
+}
+
+export interface SavedPageItem {
+  id: string;
+  title: string;
+  url: string;
+  html: string;
+  bytes: number;
+  savedAt: number;
+}
+
+export interface NetworkLogEntry {
+  id: string;
+  timestamp: number;
+  method: 'GET' | 'NAV';
+  url: string;
+  status: number | null;
+  type: 'inspect' | 'source' | 'navigation';
+  note: string;
+}
+
 export interface BrowserSettings {
   homepage: string;
   searchEngine: SearchEngineId;
@@ -49,7 +84,12 @@ export interface BrowserSettings {
   mobileUserAgent: boolean;
   customUserAgent: string;
   javascriptEnabled: boolean;
+  showImages: boolean;
+  zoomPercent: number;
   customCss: string;
+  blockedBypassOrigins: string[];
+  customAdBlockRules: string[];
+  menuState: MenuStateSettings;
   security: SecurityPolicy;
   userscripts: Userscript[];
 }
@@ -68,6 +108,19 @@ export interface UrlInspectResponse {
   cspFrameAncestors?: string | null;
   embeddable?: boolean;
   frameReason?: string | null;
+  error?: string | null;
+}
+
+export interface PageSourceResponse {
+  ok: boolean;
+  url?: string;
+  finalUrl?: string;
+  status?: number | null;
+  contentType?: string;
+  title?: string | null;
+  bytes?: number;
+  truncated?: boolean;
+  html?: string;
   error?: string | null;
 }
 

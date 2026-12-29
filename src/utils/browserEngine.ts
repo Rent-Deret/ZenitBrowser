@@ -6,6 +6,7 @@ import type {
   SecurityPolicy,
   TabRecord,
 } from '../types';
+import { createDefaultMenuState } from '../menu/menuRegistry';
 
 export const SEARCH_ENGINES: Record<
   SearchEngineId,
@@ -59,11 +60,16 @@ export const DEFAULT_SECURITY_POLICY: SecurityPolicy = {
 export const DEFAULT_SETTINGS: BrowserSettings = {
   homepage: 'https://www.startpage.com/',
   searchEngine: 'startpage',
-  darkMode: false,
+  darkMode: true,
   mobileUserAgent: false,
   customUserAgent: '',
   javascriptEnabled: true,
+  showImages: true,
+  zoomPercent: 100,
   customCss: '',
+  blockedBypassOrigins: [],
+  customAdBlockRules: [],
+  menuState: createDefaultMenuState(),
   security: DEFAULT_SECURITY_POLICY,
   userscripts: [],
 };
@@ -381,4 +387,34 @@ export function getRealBrowserUserAgent(): string {
 export function getConfiguredUserAgent(settings: BrowserSettings): string {
   if (settings.customUserAgent.trim()) return settings.customUserAgent.trim();
   return settings.mobileUserAgent ? MOBILE_UA : DESKTOP_UA;
+}
+
+export function extractOrigin(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).origin;
+  } catch {
+    return rawUrl;
+  }
+}
+
+export function stripHtmlToText(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function countTextOccurrences(haystack: string, query: string): number {
+  const q = query.trim().toLowerCase();
+  if (!q) return 0;
+  const text = haystack.toLowerCase();
+  let count = 0;
+  let pos = 0;
+  while ((pos = text.indexOf(q, pos)) !== -1) {
+    count += 1;
+    pos += q.length;
+  }
+  return count;
 }

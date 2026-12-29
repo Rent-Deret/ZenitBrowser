@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DEFAULT_SETTINGS,
+  countTextOccurrences,
   createDownloadEntry,
   createTab,
   exportBookmarksToNetscapeHtml,
+  extractOrigin,
   filterPersistableTabs,
   formatTruncatedUrl,
   matchesTrackerDomain,
@@ -13,6 +15,7 @@ import {
   resolveAddressInput,
   sanitizeDownloadFilename,
   stepTabHistory,
+  stripHtmlToText,
 } from './browserEngine';
 
 test('upgrades public http URLs to https when httpsFirst is enabled', () => {
@@ -128,4 +131,14 @@ test('round-trips bookmarks through Netscape HTML and JSON formats', () => {
   const parsedJson = parseBookmarksImport(JSON.stringify(items));
   assert.equal(parsedJson.length, 1);
   assert.equal(parsedJson[0].folder, 'Engineering');
+});
+
+test('extracts origin, strips HTML to text, and counts matches cleanly', () => {
+  assert.equal(extractOrigin('https://docs.gtk.org/gtk4/index.html'), 'https://docs.gtk.org');
+  const plain = stripHtmlToText(
+    '<html><style>body{color:red}</style><script>alert(1)</script><body><h1>Zenit Browser</h1><p>Zenit fast</p></body></html>',
+  );
+  assert.equal(plain, 'Zenit Browser Zenit fast');
+  assert.equal(countTextOccurrences(plain, 'zenit'), 2);
+  assert.equal(countTextOccurrences(plain, 'chromium'), 0);
 });

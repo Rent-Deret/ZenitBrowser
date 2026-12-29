@@ -5,13 +5,40 @@
   :root {
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* Light theme tokens */
+    --zb-bg: #F4F6F9;
+    --zb-surface: #FFFFFF;
+    --zb-surface-2: #EEF1F6;
+    --zb-border: #DCE1EA;
+    --zb-text: #0F172A;
+    --zb-text-muted: #5A6475;
+    --zb-accent: #2563EB;
+    --zb-success: #16A34A;
+    --zb-danger: #DC2626;
+  }
+
+  .dark {
+    /* Dark-first ZenitBrowser tokens (matching visual reference) */
+    --zb-bg: #080A0F;
+    --zb-surface: #11151D;
+    --zb-surface-2: #191E28;
+    --zb-border: #272D38;
+    --zb-text: #E8ECF3;
+    --zb-text-muted: #8993A3;
+    --zb-accent: #68A9FF;
+    --zb-success: #36C98A;
+    --zb-danger: #E66A72;
   }
 
   html,
   body {
     font-family: var(--font-sans);
+    background-color: var(--zb-bg);
+    color: var(--zb-text);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior: none;
   }
 
   code,
@@ -23,6 +50,14 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.zb-safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.zb-safe-top {
+  padding-top: max(0px, env(safe-area-inset-top));
 }
 
 @media (prefers-reduced-motion: reduce) {
