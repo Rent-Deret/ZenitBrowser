@@ -23,9 +23,9 @@ class ZenitUrlPolicyTest {
     }
 
     @Test
-    fun routesPlainTextToDuckDuckGo() {
+    fun routesPlainTextToStartpage() {
         assertEquals(
-            "https://duckduckgo.com/?q=android+webview",
+            "https://www.startpage.com/do/search?q=android+webview",
             ZenitUrlPolicy.resolveInput("android webview")
         )
     }

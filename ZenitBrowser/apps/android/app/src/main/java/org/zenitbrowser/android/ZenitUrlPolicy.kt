@@ -21,7 +21,7 @@ object ZenitUrlPolicy {
 
     fun resolveInput(raw: String, httpsFirst: Boolean = true): String {
         val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return "https://duckduckgo.com/"
+        if (trimmed.isEmpty()) return "https://www.startpage.com/"
 
         if (trimmed.startsWith("http://", ignoreCase = true) ||
             trimmed.startsWith("https://", ignoreCase = true)
@@ -34,7 +34,7 @@ object ZenitUrlPolicy {
         }
 
         val encoded = URLEncoder.encode(trimmed, "UTF-8")
-        return "https://duckduckgo.com/?q=$encoded"
+        return "https://www.startpage.com/do/search?q=$encoded"
     }
 
     private fun applyHttpsFirst(url: String, enabled: Boolean): String {

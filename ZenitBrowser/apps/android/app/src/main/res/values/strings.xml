@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">ZenitBrowser Tester</string>
-    <string name="url_hint">Search DuckDuckGo or enter URL</string>
+    <string name="app_name">ZenitBrowser</string>
+    <string name="url_hint">Search Startpage or enter URL</string>
 </resources>

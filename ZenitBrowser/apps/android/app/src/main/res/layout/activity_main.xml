@@ -3,9 +3,9 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#F6F7F9">
+    android:background="#080A0F">
 
-    <!-- Compact Mobile Header: Full-width URL bar + HTTPS indicator + Reload/Stop -->
+    <!-- Compact Dark-First Mobile Header: HTTPS indicator + Full-width URL bar + Reload/Stop -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -13,39 +13,42 @@
         android:gravity="center_vertical"
         android:paddingHorizontal="10dp"
         android:paddingVertical="8dp"
-        android:background="#FFFFFF"
-        android:elevation="1dp">
+        android:background="#11151D">
 
         <ImageView
             android:id="@+id/securityIcon"
             android:layout_width="18dp"
             android:layout_height="18dp"
-            android:layout_marginEnd="6dp"
+            android:layout_marginEnd="8dp"
             android:contentDescription="Connection security status"
-            android:src="@android:drawable/ic_secure" />
+            android:src="@android:drawable/ic_secure"
+            android:tint="#36C98A" />
 
         <EditText
             android:id="@+id/addressInput"
             android:layout_width="0dp"
-            android:layout_height="40dp"
+            android:layout_height="38dp"
             android:layout_weight="1"
-            android:paddingHorizontal="10dp"
-            android:background="#F6F7F9"
+            android:paddingHorizontal="12dp"
+            android:background="#080A0F"
             android:ellipsize="end"
             android:hint="@string/url_hint"
             android:imeOptions="actionGo"
             android:inputType="textUri"
             android:singleLine="true"
+            android:textColor="#E8ECF3"
+            android:textColorHint="#8993A3"
             android:textSize="13sp" />
 
         <ImageButton
             android:id="@+id/btnReloadStop"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
             android:layout_marginStart="4dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Reload or stop page"
-            android:src="@android:drawable/ic_menu_rotate" />
+            android:src="@android:drawable/ic_menu_rotate"
+            android:tint="#E8ECF3" />
     </LinearLayout>
 
     <ProgressBar
@@ -54,6 +57,7 @@
         android:layout_width="match_parent"
         android:layout_height="2dp"
         android:max="100"
+        android:progressTint="#68A9FF"
         android:visibility="gone" />
 
     <!-- Responsive Full-Viewport Native Android System WebView -->
@@ -61,16 +65,21 @@
         android:id="@+id/webViewContainer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1" />
+        android:layout_weight="1"
+        android:background="#080A0F" />
 
-    <!-- Bottom Mobile Navigation Toolbar (no duplicate desktop top controls) -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#272D38" />
+
+    <!-- Minimal Dark-First Bottom Mobile Navigation Bar -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="54dp"
+        android:layout_height="52dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:background="#FFFFFF"
-        android:elevation="4dp">
+        android:background="#11151D">
 
         <ImageButton
             android:id="@+id/btnBack"
@@ -79,7 +88,8 @@
             android:layout_weight="1"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Go back"
-            android:src="@android:drawable/ic_media_previous" />
+            android:src="@android:drawable/ic_media_previous"
+            android:tint="#E8ECF3" />
 
         <ImageButton
             android:id="@+id/btnForward"
@@ -88,7 +98,8 @@
             android:layout_weight="1"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Go forward"
-            android:src="@android:drawable/ic_media_next" />
+            android:src="@android:drawable/ic_media_next"
+            android:tint="#E8ECF3" />
 
         <ImageButton
             android:id="@+id/btnHome"
@@ -97,7 +108,8 @@
             android:layout_weight="1"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Open Startpage"
-            android:src="@android:drawable/ic_menu_compass" />
+            android:src="@android:drawable/ic_menu_compass"
+            android:tint="#E8ECF3" />
 
         <Button
             android:id="@+id/btnTabs"
@@ -106,7 +118,7 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:text="1"
-            android:textColor="#111827"
+            android:textColor="#E8ECF3"
             android:textStyle="bold" />
 
         <ImageButton
@@ -116,7 +128,8 @@
             android:layout_weight="1"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Browser menu and runtime info"
-            android:src="@android:drawable/ic_menu_more" />
+            android:src="@android:drawable/ic_menu_more"
+            android:tint="#E8ECF3" />
     </LinearLayout>
 
 </LinearLayout>
